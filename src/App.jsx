@@ -22,6 +22,13 @@ export default function App() {
   const [time, setTime] = useState("Вечером");
   const [place, setPlace] = useState("");
   const [note, setNote] = useState("");
+  const [wishlist, setWishlist] = useState([]);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
+  const [wishlistTitle, setWishlistTitle] = useState("");
+  const [wishlistDescription, setWishlistDescription] = useState("");
+  const [wishlistUrl, setWishlistUrl] = useState("");
+  const [wishlistFile, setWishlistFile] = useState(null);
+  const [editingWishlistId, setEditingWishlistId] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [adminGroups, setAdminGroups] = useState([]);
@@ -50,10 +57,86 @@ export default function App() {
     return data;
   }
 
+  async function loadWishlist(s, t) {
+    setWishlistLoading(true);
+    try {
+      const items = await rpc("get_room_wishlist", { p_slug: s, p_token: t });
+      const list = Array.isArray(items) ? items : [];
+      const withImages = await Promise.all(list.map(async item => {
+        if (!item.image_path) return { ...item, imageUrl: "" };
+        const { data, error } = await supabase.functions.invoke("wishlist-images", {
+          body: { p_slug: s, p_token: t, item_id: item.id }
+        });
+        return { ...item, imageUrl: data?.signedUrl || "", imageError: error?.message || data?.error || "" };
+      }));
+      setWishlist(withImages);
+    } catch (e) {
+      setWishlist([]);
+      fail(e);
+    } finally {
+      setWishlistLoading(false);
+    }
+  }
+
+  async function saveWishlistItem() {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const t = token || localStorage.getItem(tokenKey(slug));
+      let itemId = editingWishlistId;
+      const values = {
+        p_slug: slug,
+        p_token: t,
+        p_title: wishlistTitle,
+        p_description: wishlistDescription,
+        p_url: wishlistUrl
+      };
+      if (editingWishlistId) {
+        await rpc("update_wishlist_item", { ...values, p_item_id: editingWishlistId });
+      } else {
+        itemId = await rpc("add_wishlist_item", values);
+      }
+      if (wishlistFile) {
+        const form = new FormData();
+        form.append("p_slug", slug);
+        form.append("p_token", t);
+        form.append("item_id", itemId);
+        form.append("file", wishlistFile);
+        const { data, error } = await supabase.functions.invoke("wishlist-images", { body: form });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+      }
+      setWishlistTitle(""); setWishlistDescription(""); setWishlistUrl("");
+      setWishlistFile(null); setEditingWishlistId("");
+      await loadWishlist(slug, t);
+      ok(editingWishlistId ? "Пожелание обновлено." : "Пожелание добавлено.");
+    } catch (e) { fail(e); }
+    finally { setBusy(false); }
+  }
+
+  function editWishlistItem(item) {
+    setEditingWishlistId(item.id);
+    setWishlistTitle(item.title || "");
+    setWishlistDescription(item.description || "");
+    setWishlistUrl(item.url || "");
+    setWishlistFile(null);
+  }
+
+  async function removeWishlistItem(itemId) {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const t = token || localStorage.getItem(tokenKey(slug));
+      await rpc("delete_wishlist_item", { p_slug: slug, p_token: t, p_item_id: itemId });
+      await loadWishlist(slug, t);
+      ok("Пожелание удалено.");
+    } catch (e) { fail(e); }
+    finally { setBusy(false); }
+  }
+
   async function loadParticipant(s, t) {
     const data = await rpc("my_state", { p_slug: s, p_token: t });
     setState(data);
     setGroup(data.group);
+    await loadWishlist(s, t);
     if (data.my_vote) {
       setDate(data.my_vote.vote_date);
       setTime(data.my_vote.time_pref);
@@ -200,6 +283,46 @@ export default function App() {
       <div className="results"><h3>Общие ответы компании</h3><p className="muted">{state.votes?.length || 0} голосов</p>
         {(state.votes || []).map((v,i) => <div className="vote" key={i}><strong>{v.name}</strong><span>{dateText(v.date)} · {v.time}</span><span>{v.place}</span>{v.note && <small>{v.note}</small>}</div>)}
       </div>
+      <section className="wishlist-section">
+        <h3>Вишлисты участников</h3>
+        <p className="muted">Здесь можно посмотреть идеи подарков друг друга. Добавлять и менять пожелания можешь только ты в своём списке.</p>
+        <div className="wishlist-form">
+          <h4>{editingWishlistId ? "Редактировать пожелание" : "Добавить пожелание"}</h4>
+          <label>Что бы ты хотел(а) получить?</label>
+          <input value={wishlistTitle} maxLength="200" onChange={e => setWishlistTitle(e.target.value)} placeholder="Например, книга или тёплый шарф"/>
+          <label>Описание и детали</label>
+          <textarea value={wishlistDescription} onChange={e => setWishlistDescription(e.target.value)} maxLength="1000" placeholder="Цвет, размер, бренд, идеи…"/>
+          <label>Ссылка (необязательно)</label>
+          <input type="url" value={wishlistUrl} onChange={e => setWishlistUrl(e.target.value)} placeholder="https://…"/>
+          <label>Фотография (JPG, PNG, WEBP или GIF, до 5 MB)</label>
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => setWishlistFile(e.target.files?.[0] || null)}/>
+          {wishlistFile && <small>Выбрано: {wishlistFile.name}</small>}
+          <div className="wishlist-actions">
+            <button className="primary" disabled={busy || !wishlistTitle.trim()} onClick={saveWishlistItem}>{busy ? "Сохраняем…" : editingWishlistId ? "Сохранить изменения" : "Добавить в вишлист"}</button>
+            {editingWishlistId && <button className="secondary" disabled={busy} onClick={() => { setEditingWishlistId(""); setWishlistTitle(""); setWishlistDescription(""); setWishlistUrl(""); setWishlistFile(null); }}>Отмена</button>}
+          </div>
+        </div>
+        {wishlistLoading ? <p className="muted">Загружаем вишлисты…</p> : (
+          <div className="wishlist-list">
+            {wishlist.length === 0 && <p className="muted">Пока никто не добавил пожелания.</p>}
+            {wishlist.map(item => {
+              const mine = item.participant_id === state.me.id;
+              return <article className="wishlist-card" key={item.id}>
+                <div className="wishlist-card-head"><strong>{item.name}</strong>{mine && <span>Твой вишлист</span>}</div>
+                {item.imageUrl && <img className="wishlist-image" src={item.imageUrl} alt={item.title}/>}
+                {item.imageError && <small>Не удалось загрузить фотографию: {item.imageError}</small>}
+                <h4>{item.title}</h4>
+                {item.description && <p>{item.description}</p>}
+                {item.url && <a href={item.url} target="_blank" rel="noreferrer">Открыть ссылку ↗</a>}
+                {mine && <div className="wishlist-actions">
+                  <button className="secondary" disabled={busy} onClick={() => editWishlistItem(item)}>Изменить</button>
+                  <button className="wishlist-delete" disabled={busy} onClick={() => removeWishlistItem(item.id)}>Удалить</button>
+                </div>}
+              </article>;
+            })}
+          </div>
+        )}
+      </section>
       <button className="secondary" onClick={refreshState}>Обновить результаты</button>
     </section>}
 
@@ -217,7 +340,7 @@ export default function App() {
       </select>
       {adminDetails && <>
         <div className="stats"><div><strong>{adminDetails.participants?.length || 0}</strong><span>участников</span></div><div><strong>{adminDetails.votes?.length || 0}</strong><span>голосов</span></div></div>
-        <h3>Участники</h3>{(adminDetails.participants || []).map(p => <div className="vote" key={p.id}><strong>{p.name}</strong><span>{p.in_draw ? "Участвует в жеребьёвке" : "Не участвует"}</span></div>)}
+        <h3>Участники</h3>{(adminDetails.participants || []).map(p => <div className="vote" key={p.id}><strong>{p.name}</strong></div>)}
         <h3>Голоса</h3>{(adminDetails.votes || []).map((v,i) => <div className="vote" key={i}><strong>{v.name}</strong><span>{dateText(v.date)} · {v.time}</span><span>{v.place}</span>{v.note && <small>{v.note}</small>}</div>)}
         <h3>Подтвердить встречу</h3><div className="form">
           <label>Дата</label><input type="date" min="2026-12-15" max="2026-12-31" value={eventDate} onChange={e => setEventDate(e.target.value)}/>
