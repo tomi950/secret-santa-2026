@@ -82,6 +82,7 @@ export default function App() {
     setBusy(true); setError(""); setMessage("");
     try {
       const t = token || localStorage.getItem(tokenKey(slug));
+      const wasEditing = Boolean(editingWishlistId);
       let itemId = editingWishlistId;
       const values = {
         p_slug: slug,
@@ -108,7 +109,7 @@ export default function App() {
       setWishlistTitle(""); setWishlistDescription(""); setWishlistUrl("");
       setWishlistFile(null); setEditingWishlistId("");
       await loadWishlist(slug, t);
-      ok(editingWishlistId ? "Пожелание обновлено." : "Пожелание добавлено.");
+      ok(wasEditing ? "Пожелание обновлено." : "Пожелание добавлено.");
     } catch (e) { fail(e); }
     finally { setBusy(false); }
   }
