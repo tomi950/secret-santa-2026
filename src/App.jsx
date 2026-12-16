@@ -2,8 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { configured, supabase, tokenKey } from "./supabase";
 
 const GROUPS = [
-  { slug: "friends-santa-2026-k7m4q9v2", label: "Друзья" },
-  { slug: "family-santa-2026-p8w3n6x5", label: "Семья" }
+  { slug: "friends-santa-2026-k7m4q9v2", label: "Друзья" }
 ];
 
 function dateText(value) {
@@ -147,16 +146,6 @@ export default function App() {
     } catch (e) { fail(e); }
     finally { setBusy(false); }
   }
-  async function runDraw() {
-    if (!window.confirm("Провести жеребьёвку? После этого участники увидят свои результаты. Продолжить?")) return;
-    setBusy(true); setError(""); setMessage("");
-    try {
-      const n = await rpc("admin_run_draw", { p_group: selectedAdminGroup, p_force: false });
-      await loadAdminDetails(selectedAdminGroup);
-      ok(`Жеребьёвка проведена для ${n} участников.`);
-    } catch (e) { fail(e); }
-    finally { setBusy(false); }
-  }
   async function adminLogout() {
     await supabase.auth.signOut();
     setAdminDetails(null); setAdminGroups([]);
@@ -182,8 +171,8 @@ export default function App() {
     {message && <div className="notice success">{message}</div>}
 
     {page === "home" && <section className="panel">
-      <h2>Выбери свою компанию</h2><p className="muted">У каждой компании своя отдельная комната.</p>
-      <div className="group-grid">{GROUPS.map(g => <button className="group-card" key={g.slug} onClick={() => openGroup(g.slug)}><span className="card-icon">{g.label === "Друзья" ? "🎄" : "🏠"}</span><strong>{g.label}</strong><span>Открыть комнату ↗</span></button>)}</div>
+      <h2>Наша новогодняя встреча</h2><p className="muted">Здесь мы выберем дату и место встречи, а ещё поделимся идеями подарков.</p>
+      <div className="group-grid"><button className="group-card" onClick={() => openGroup(GROUPS[0].slug)}><span className="card-icon">🎄</span><strong>Комната друзей</strong><span>Войти и посмотреть ↗</span></button></div>
       <button className="admin-link" onClick={() => { setPage("login"); setError(""); setMessage(""); }}>Вход организатора</button>
     </section>}
 
@@ -211,8 +200,6 @@ export default function App() {
       <div className="results"><h3>Общие ответы компании</h3><p className="muted">{state.votes?.length || 0} голосов</p>
         {(state.votes || []).map((v,i) => <div className="vote" key={i}><strong>{v.name}</strong><span>{dateText(v.date)} · {v.time}</span><span>{v.place}</span>{v.note && <small>{v.note}</small>}</div>)}
       </div>
-      {state.gift_to && <div className="gift"><div className="eyebrow">ТВОЙ ТАЙНЫЙ ПОДАРОК</div><h2>🎁 {state.gift_to}</h2><p>Это имя видишь только ты. Сохрани секрет!</p></div>}
-      {!state.gift_to && <p className="muted">Результат жеребьёвки появится здесь после её проведения.</p>}
       <button className="secondary" onClick={refreshState}>Обновить результаты</button>
     </section>}
 
@@ -229,7 +216,7 @@ export default function App() {
         {adminGroups.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
       </select>
       {adminDetails && <>
-        <div className="stats"><div><strong>{adminDetails.participants?.length || 0}</strong><span>участников</span></div><div><strong>{adminDetails.votes?.length || 0}</strong><span>голосов</span></div><div><strong>{adminDetails.draw?.done ? "Да" : "Нет"}</strong><span>жеребьёвка</span></div></div>
+        <div className="stats"><div><strong>{adminDetails.participants?.length || 0}</strong><span>участников</span></div><div><strong>{adminDetails.votes?.length || 0}</strong><span>голосов</span></div></div>
         <h3>Участники</h3>{(adminDetails.participants || []).map(p => <div className="vote" key={p.id}><strong>{p.name}</strong><span>{p.in_draw ? "Участвует в жеребьёвке" : "Не участвует"}</span></div>)}
         <h3>Голоса</h3>{(adminDetails.votes || []).map((v,i) => <div className="vote" key={i}><strong>{v.name}</strong><span>{dateText(v.date)} · {v.time}</span><span>{v.place}</span>{v.note && <small>{v.note}</small>}</div>)}
         <h3>Подтвердить встречу</h3><div className="form">
@@ -238,8 +225,6 @@ export default function App() {
           <label>Место</label><input value={eventPlace} onChange={e => setEventPlace(e.target.value)} placeholder="Место встречи"/>
           <button className="primary" disabled={busy || !eventDate || !eventPlace.trim()} onClick={confirmEvent}>Сохранить встречу</button>
         </div>
-        <h3>Тайный Санта</h3><p className="muted">Для жеребьёвки нужно минимум 3 участника. Организатор не увидит распределение подарков.</p>
-        <button className="primary" disabled={busy || adminDetails.draw?.done || (adminDetails.participants?.length || 0) < 3} onClick={runDraw}>{adminDetails.draw?.done ? "Жеребьёвка уже проведена" : "Провести жеребьёвку"}</button>
       </>}
     </section>}
     <footer>С теплом и новогодним настроением · 2026</footer>
