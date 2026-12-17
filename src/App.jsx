@@ -233,7 +233,7 @@ export default function App() {
   async function adminLogout() {
     await supabase.auth.signOut();
     setAdminDetails(null); setAdminGroups([]);
-    setPage("home");
+    setPage("join");
   }
 
   useEffect(() => {
