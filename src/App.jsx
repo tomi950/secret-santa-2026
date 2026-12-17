@@ -12,7 +12,7 @@ function dateText(value) {
 function ErrorLine({ children }) { return children ? <div className="notice error">{children}</div> : null; }
 
 export default function App() {
-  const [page, setPage] = useState("home");
+  const [page, setPage] = useState("join");
   const [slug, setSlug] = useState(new URLSearchParams(location.search).get("group") || GROUPS[0].slug);
   const [group, setGroup] = useState(null);
   const [name, setName] = useState("");
