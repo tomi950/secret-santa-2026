@@ -246,7 +246,7 @@ export default function App() {
   if (!configured) return <main className="shell"><section className="hero"><div className="eyebrow">SECRET SANTA · 2026</div><h1>Тайный Санта</h1><p>Подключение сайта ещё не настроено.</p><div className="notice">Нужно добавить в Vercel переменные VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY. Пока не публикуй сайт.</div></section></main>;
 
   return <main className="shell">
-    <header className="top"><div className="brand">✳ Тайный Санта <span>2026</span></div><button className="link" onClick={() => { setPage("home"); setError(""); setMessage(""); }}>Главная</button></header>
+    <header className="top"><div className="brand">✳ Тайный Санта <span>2026</span></div><button className="link" onClick={() => { setPage("join"); setError(""); setMessage(""); }}>Главная</button></header>
     <section className="hero">
       <div className="eyebrow">A LITTLE MAGIC, A LOT OF JOY</div>
       <h1>Пусть чудеса<br/><em>будут тайными.</em></h1>
@@ -256,7 +256,7 @@ export default function App() {
     {message && <div className="notice success">{message}</div>}
 
     {page === "join" && <section className="panel narrow">
-      <button className="back" onClick={() => setPage("home")}>← Назад</button>
+      <button className="back" onClick={() => setPage("join")}>← Назад</button>
       <div className="eyebrow">SECRET SANTA · 2026</div><h2>Присоединяйся к встрече</h2>
       <p className="muted">Введи своё имя, чтобы открыть голосование и вишлисты участников.</p>
       <label>Как тебя зовут?</label><input value={name} maxLength="40" onChange={e => setName(e.target.value)} placeholder="Твоё имя"/>
@@ -265,7 +265,7 @@ export default function App() {
     </section>}
 
     {page === "room" && state && <section className="panel">
-      <button className="back" onClick={() => setPage("home")}>← На главную</button>
+      <button className="back" onClick={() => setPage("join")}>← На главную</button>
       <div className="eyebrow">ТВОЯ КОМНАТА</div><h2>{group?.title}</h2><p>Привет, {state.me?.name}!</p>
       {state.event && <div className="event"><div className="eyebrow">ВСТРЕЧА ПОДТВЕРЖДЕНА</div><h3>{dateText(state.event.event_date)}</h3><p>{state.event.time_pref} · {state.event.place}</p></div>}
       <h3>Голосование за встречу</h3>
@@ -329,7 +329,7 @@ export default function App() {
     </section>}
 
     {page === "login" && <section className="panel narrow">
-      <button className="back" onClick={() => setPage("home")}>← Назад</button><h2>Панель организатора</h2>
+      <button className="back" onClick={() => setPage("join")}>← Назад</button><h2>Панель организатора</h2>
       <label>Email</label><input type="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} placeholder="Твой email"/>
       <label>Пароль</label><input type="password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)} placeholder="Пароль Supabase"/>
       <button className="primary" disabled={busy || !adminEmail || !adminPassword} onClick={adminLogin}>{busy ? "Входим…" : "Войти"}</button>
