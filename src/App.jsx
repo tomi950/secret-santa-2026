@@ -13,15 +13,17 @@ function ErrorLine({ children }) { return children ? <div className="notice erro
 
 export default function App() {
   const [page, setPage] = useState("home");
-  const [slug, setSlug] = useState(new URLSearchParams(location.search).get("group") || "");
+  const [slug, setSlug] = useState(new URLSearchParams(location.search).get("group") || GROUPS[0].slug);
   const [group, setGroup] = useState(null);
   const [name, setName] = useState("");
   const [token, setToken] = useState("");
   const [state, setState] = useState(null);
-  const [date, setDate] = useState("2026-12-20");
-  const [time, setTime] = useState("Вечером");
-  const [place, setPlace] = useState("");
-  const [note, setNote] = useState("");
+  const [choiceDates, setChoiceDates] = useState([]);
+  const [choiceTimes, setChoiceTimes] = useState([]);
+  const [choicePlaces, setChoicePlaces] = useState([]);
+  const [dateDraft, setDateDraft] = useState("");
+  const [placeDraft, setPlaceDraft] = useState("");
+  const [voteResults, setVoteResults] = useState([]);
   const [wishlist, setWishlist] = useState([]);
   const [wishlistLoading, setWishlistLoading] = useState(false);
   const [wishlistTitle, setWishlistTitle] = useState("");
@@ -138,12 +140,11 @@ export default function App() {
     setState(data);
     setGroup(data.group);
     await loadWishlist(s, t);
-    if (data.my_vote) {
-      setDate(data.my_vote.vote_date);
-      setTime(data.my_vote.time_pref);
-      setPlace(data.my_vote.place);
-      setNote(data.my_vote.note || "");
-    }
+    const choices = await rpc("get_vote_choices", { p_slug: s, p_token: t });
+    setChoiceDates(choices?.my_choices?.dates || []);
+    setChoiceTimes(choices?.my_choices?.times || []);
+    setChoicePlaces(choices?.my_choices?.places || []);
+    setVoteResults(choices?.results || []);
     setPage("room");
   }
 
@@ -179,7 +180,7 @@ export default function App() {
     setBusy(true); setError(""); setMessage("");
     try {
       const t = token || localStorage.getItem(tokenKey(slug));
-      await rpc("save_vote", { p_slug: slug, p_token: t, p_date: date, p_time: time, p_place: place, p_note: note });
+      await rpc("save_vote_choices", { p_slug: slug, p_token: t, p_dates: choiceDates, p_times: choiceTimes, p_places: choicePlaces });
       await loadParticipant(slug, t);
       ok("Твой голос сохранён. Его можно изменить до закрытия голосования.");
     } catch (e) { fail(e); }
@@ -238,8 +239,8 @@ export default function App() {
 
   useEffect(() => {
     if (!configured) return;
-    const querySlug = new URLSearchParams(location.search).get("group");
-    if (querySlug) openGroup(querySlug);
+    const querySlug = new URLSearchParams(location.search).get("group") || GROUPS[0].slug;
+    openGroup(querySlug);
   }, []);
 
   if (!configured) return <main className="shell"><section className="hero"><div className="eyebrow">SECRET SANTA · 2026</div><h1>Тайный Санта</h1><p>Подключение сайта ещё не настроено.</p><div className="notice">Нужно добавить в Vercel переменные VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY. Пока не публикуй сайт.</div></section></main>;
@@ -254,19 +255,13 @@ export default function App() {
     <ErrorLine>{error}</ErrorLine>
     {message && <div className="notice success">{message}</div>}
 
-    {page === "home" && <section className="panel">
-      <h2>Наша новогодняя встреча</h2><p className="muted">Здесь мы выберем дату и место встречи, а ещё поделимся идеями подарков.</p>
-      <div className="group-grid"><button className="group-card" onClick={() => openGroup(GROUPS[0].slug)}><span className="card-icon">🎄</span><strong>Комната друзей</strong><span>Войти и посмотреть ↗</span></button></div>
-      <button className="admin-link" onClick={() => { setPage("login"); setError(""); setMessage(""); }}>Вход организатора</button>
-    </section>}
-
     {page === "join" && <section className="panel narrow">
       <button className="back" onClick={() => setPage("home")}>← Назад</button>
-      <div className="eyebrow">{selectedGroup?.label || "SECRET SANTA"}</div><h2>{group?.title || "Твоя комната"}</h2>
-      <p className="muted">{group?.welcome}</p><p>{group?.description}</p>
+      <div className="eyebrow">SECRET SANTA · 2026</div><h2>Присоединяйся к встрече</h2>
+      <p className="muted">Введи своё имя, чтобы открыть голосование и вишлисты участников.</p>
       <label>Как тебя зовут?</label><input value={name} maxLength="40" onChange={e => setName(e.target.value)} placeholder="Твоё имя"/>
       <button className="primary" disabled={busy || !name.trim()} onClick={join}>{busy ? "Подожди…" : "Войти в комнату"}</button>
-      <small>Используй своё имя только один раз. Не очищай данные браузера после входа, иначе потеряешь личный доступ.</small>
+      <small>Используй своё имя, как тебя знают остальные участники.</small>
     </section>}
 
     {page === "room" && state && <section className="panel">
@@ -275,14 +270,20 @@ export default function App() {
       {state.event && <div className="event"><div className="eyebrow">ВСТРЕЧА ПОДТВЕРЖДЕНА</div><h3>{dateText(state.event.event_date)}</h3><p>{state.event.time_pref} · {state.event.place}</p></div>}
       <h3>Голосование за встречу</h3>
       {group?.voting_open ? <div className="form">
-        <label>Дата</label><input type="date" min="2026-12-15" max="2026-12-31" value={date} onChange={e => setDate(e.target.value)}/>
-        <label>Время</label><select value={time} onChange={e => setTime(e.target.value)}><option>Утром</option><option>Днём</option><option>Вечером</option><option>Время неважно</option></select>
-        <label>Предложение по месту</label><input value={place} maxLength="80" onChange={e => setPlace(e.target.value)} placeholder="Например, кафе или дом"/>
-        <label>Комментарий (необязательно)</label><textarea value={note} maxLength="300" onChange={e => setNote(e.target.value)} placeholder="Пожелания или уточнения"/>
-        <button className="primary" disabled={busy || !date || !place.trim()} onClick={saveVote}>{busy ? "Сохраняем…" : "Сохранить голос"}</button>
+        <label>Даты — можно выбрать несколько</label>
+        <div className="inline"><input type="date" min={new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Almaty" })} value={dateDraft} onChange={e => setDateDraft(e.target.value)}/><button className="secondary" type="button" disabled={!dateDraft || choiceDates.includes(dateDraft)} onClick={() => { setChoiceDates([...choiceDates, dateDraft].sort()); setDateDraft(""); }}>Добавить дату</button></div>
+        <div className="choice-chips">{choiceDates.map(d => <button type="button" className="choice-chip" key={d} onClick={() => setChoiceDates(choiceDates.filter(x => x !== d))}>{dateText(d)} ×</button>)}</div>
+        <label>Время — отметь подходящие варианты</label>
+        <div className="choice-chips">{["Утром", "Днём", "Вечером", "Время неважно"].map(t => <button type="button" className={"choice-chip " + (choiceTimes.includes(t) ? "selected" : "")} key={t} onClick={() => setChoiceTimes(choiceTimes.includes(t) ? choiceTimes.filter(x => x !== t) : [...choiceTimes, t])}>{t}</button>)}</div>
+        <label>Места — можно предложить несколько</label>
+        <div className="inline"><input value={placeDraft} maxLength="80" onChange={e => setPlaceDraft(e.target.value)} placeholder="Например, кафе или дом"/><button className="secondary" type="button" disabled={!placeDraft.trim() || choicePlaces.includes(placeDraft.trim())} onClick={() => { setChoicePlaces([...choicePlaces, placeDraft.trim()]); setPlaceDraft(""); }}>Добавить</button></div>
+        <div className="choice-chips">{choicePlaces.map(p => <button type="button" className="choice-chip" key={p} onClick={() => setChoicePlaces(choicePlaces.filter(x => x !== p))}>{p} ×</button>)}</div>
+        <button className="primary" disabled={busy || (!choiceDates.length && !choiceTimes.length && !choicePlaces.length)} onClick={saveVote}>{busy ? "Сохраняем…" : "Сохранить варианты"}</button>
       </div> : <p className="muted">Голосование закрыто организатором.</p>}
-      <div className="results"><h3>Общие ответы компании</h3><p className="muted">{state.votes?.length || 0} голосов</p>
-        {(state.votes || []).map((v,i) => <div className="vote" key={i}><strong>{v.name}</strong><span>{dateText(v.date)} · {v.time}</span><span>{v.place}</span>{v.note && <small>{v.note}</small>}</div>)}
+      <div className="results"><h3>Общие ответы компании</h3>
+        {["date", "time", "place"].map(type => <div key={type}><h4>{type === "date" ? "Даты" : type === "time" ? "Время" : "Места"}</h4>
+          {voteResults.filter(item => item.type === type).length === 0 ? <p className="muted">Пока нет выборов.</p> : voteResults.filter(item => item.type === type).map(item => <div className="vote" key={type + "-" + item.value}><strong>{type === "date" ? dateText(item.value) : item.value}</strong><span>{(item.participants || []).join(", ")}</span></div>)}
+        </div>)}
       </div>
       <section className="wishlist-section">
         <h3>Вишлисты участников</h3>
@@ -351,6 +352,6 @@ export default function App() {
         </div>
       </>}
     </section>}
-    <footer>С теплом и новогодним настроением · 2026</footer>
+    <footer>С теплом и новогодним настроением · 2026<br/><button className="admin-link" onClick={() => { setPage("login"); setError(""); setMessage(""); }}>Вход организатора</button></footer>
   </main>;
 }
